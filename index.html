@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Safe Exit Planner</title>
+    
+    <!-- Modern Font: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                    },
+                    colors: {
+                        dark: {
+                            900: '#09090b', // Deep sleek zinc background
+                            800: '#18181b', // Elevated card background
+                            700: '#27272a', // Subtle borders
+                            600: '#3f3f46',
+                        },
+                        brand: {
+                            emerald: '#10b981', // primary success
+                            rose: '#f43f5e',    // primary alert
+                            blue: '#3b82f6',    // informative
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+
+    <style>
+        body {
+            background-color: #09090b;
+            color: #f4f4f5;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        
+        /* Modern Minimalist Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #09090b; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272a; 
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3f3f46; 
+        }
+
+        /* Glass and UI elements */
+        .glass-panel {
+            background: rgba(24, 24, 27, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .tab-btn {
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        
+        .tab-btn::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background-color: #10b981;
+            transform: scaleX(0);
+            transition: transform 0.3s ease;
+        }
+
+        .tab-btn.active {
+            color: #10b981;
+            font-weight: 600;
+        }
+        
+        .tab-btn.active::after {
+            transform: scaleX(1);
+        }
+
+        .spin-anim {
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+        
+        table {
+            border-collapse: separate;
+            border-spacing: 0;
+            width: 100%;
+        }
+        th {
+            background-color: #18181b;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        tr:hover td {
+            background-color: rgba(39, 39, 42, 0.5);
+        }
+        td {
+            transition: background-color 0.2s;
+        }
+        
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans selection:bg-brand-emerald selection:text-dark-900">
+
+    <nav class="glass-panel sticky top-0 z-50 border-b border-dark-700">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16 sm:h-20">
+                <!-- Logo / Title -->
+                <div class="flex items-center gap-3 md:gap-4">
+                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-brand-emerald to-emerald-900 flex items-center justify-center shadow-[0_0_15px_rgba(16,185,129,0.3)] border border-emerald-500/20">
+                        <i class="fa-solid fa-plane-departure text-white sm:text-lg"></i>
+                    </div>
+                    <span class="font-bold text-lg sm:text-2xl tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-gray-100 to-gray-400">
+                        Safe Exit Planner
+                    </span>
+                </div>
+
+                <!-- Tabs (Desktop) -->
+                <div class="hidden md:flex space-x-8 h-full items-center pt-1">
+                    <button onclick="switchTab('dashboard')" id="btn-dashboard" class="tab-btn active h-full px-2 text-gray-400 hover:text-gray-200 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-pie"></i> Dashboard
+                    </button>
+                    <button onclick="switchTab('funds')" id="btn-funds" class="tab-btn h-full px-2 text-gray-400 hover:text-gray-200 flex items-center gap-2">
+                        <i class="fa-solid fa-wallet"></i> Funds
+                    </button>
+                    <button onclick="switchTab('tasks')" id="btn-tasks" class="tab-btn h-full px-2 text-gray-400 hover:text-gray-200 flex items-center gap-2">
+                        <i class="fa-solid fa-list-check"></i> Tasks
+                    </button>
+                </div>
+
+                <!-- Sync Button -->
+                <div class="flex items-center gap-3">
+                    <span id="last-sync-time" class="text-xs text-gray-500 hidden lg:block font-medium"></span>
+                    <button onclick="fetchData()" id="sync-btn" class="bg-dark-800 hover:bg-dark-700 border border-dark-700 text-gray-200 px-3 py-2 sm:px-5 sm:py-2.5 rounded-lg text-sm font-semibold transition-all shadow-sm flex items-center gap-2 active:scale-95">
+                        <i id="sync-icon" class="fa-solid fa-rotate text-brand-emerald"></i> 
+                        <span class="hidden sm:inline">Sync Data</span>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Tabs (Mobile) -->
+            <div class="md:hidden flex overflow-x-auto no-scrollbar space-x-2 border-t border-dark-700 h-14 items-center px-1">
+                <button onclick="switchTab('dashboard')" id="btn-dashboard-mob" class="tab-btn active px-4 py-2 rounded-lg text-gray-400 text-sm whitespace-nowrap flex items-center gap-2 transition-colors">
+                    <i class="fa-solid fa-chart-pie"></i> Dashboard
+                </button>
+                <button onclick="switchTab('funds')" id="btn-funds-mob" class="tab-btn px-4 py-2 rounded-lg text-gray-400 text-sm whitespace-nowrap flex items-center gap-2 transition-colors">
+                    <i class="fa-solid fa-wallet"></i> Funds
+                </button>
+                <button onclick="switchTab('tasks')" id="btn-tasks-mob" class="tab-btn px-4 py-2 rounded-lg text-gray-400 text-sm whitespace-nowrap flex items-center gap-2 transition-colors">
+                    <i class="fa-solid fa-list-check"></i> Tasks
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+        
+        <!-- Dashboard Tab -->
+        <div id="tab-dashboard" class="space-y-6 sm:space-y-8 block animate-fade-in">
+            
+            <!-- Status & Setup Help Message -->
+            <div id="status-message" class="hidden bg-brand-blue/10 border border-brand-blue/20 text-blue-400 px-4 py-3 sm:px-5 sm:py-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm font-medium">
+                <div class="flex items-center gap-3">
+                    <i id="status-icon" class="fa-solid fa-circle-info text-lg"></i>
+                    <span id="status-text">Fetching latest data from Google Sheets...</span>
+                </div>
+                <button id="toggle-help-btn" onclick="toggleHelpModal()" class="hidden text-xs bg-dark-800 hover:bg-dark-700 px-3 py-1.5 rounded-lg border border-dark-700 text-gray-300 font-semibold whitespace-nowrap">
+                    <i class="fa-solid fa-gear text-amber-400 mr-1"></i> Setup Guide
+                </button>
+            </div>
+
+            <!-- Setup Help Box (Hidden by default, shown if sync fails) -->
+            <div id="help-modal" class="hidden bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 text-amber-200 text-xs sm:text-sm space-y-3">
+                <div class="flex items-center justify-between">
+                    <h4 class="font-bold text-amber-400 flex items-center gap-2 text-base">
+                        <i class="fa-solid fa-triangle-exclamation"></i> Google Sheet Access Check
+                    </h4>
+                    <button onclick="toggleHelpModal()" class="text-amber-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
+                <p>If data is failing to load, ensure both of your Google Sheets are set up properly:</p>
+                <ol class="list-decimal pl-5 space-y-1.5 font-medium text-gray-300">
+                    <li>Open each Google Sheet document in your browser.</li>
+                    <li>Click <strong class="text-white">Share</strong> (top right) &rarr; Change General Access to <strong class="text-emerald-400">"Anyone with the link can view"</strong>.</li>
+                    <li>Click <strong class="text-white">File</strong> &rarr; <strong class="text-white">Share</strong> &rarr; <strong class="text-white">Publish to web</strong> &rarr; Click <strong class="text-brand-emerald">Publish</strong>.</li>
+                </ol>
+            </div>
+
+            <!-- Metric Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                <!-- Target Fund Card -->
+                <div class="glass-panel rounded-2xl p-5 sm:p-7 relative overflow-hidden group">
+                    <div class="absolute -top-10 -right-10 w-40 h-40 bg-blue-500/5 rounded-full blur-3xl group-hover:bg-blue-500/10 transition-all duration-500"></div>
+                    <h3 class="text-gray-400 text-sm font-semibold mb-2 uppercase tracking-wider">Target Fund</h3>
+                    <div class="flex items-center gap-2 mb-2 border-b-2 border-transparent hover:border-dark-700 focus-within:border-brand-emerald transition-colors pb-1 group/input">
+                        <span class="text-lg sm:text-xl font-bold text-gray-500 group-focus-within/input:text-brand-emerald transition-colors">BDT</span>
+                        <input type="number" id="target-fund-input" value="5000000" 
+                            class="text-2xl sm:text-4xl font-extrabold text-white bg-transparent w-full focus:outline-none focus:text-brand-emerald transition-colors"
+                            onchange="updateTargetFund(this.value)" 
+                            onkeyup="if(event.key === 'Enter') { this.blur(); }">
+                    </div>
+                    <div class="flex items-center text-xs text-gray-500 mt-4 font-medium">
+                        <i class="fa-solid fa-pen-to-square mr-2 text-blue-400"></i> Tap number to edit target
+                    </div>
+                </div>
+
+                <!-- Achieved Fund Card -->
+                <div class="glass-panel rounded-2xl p-5 sm:p-7 relative overflow-hidden group">
+                    <div class="absolute -top-10 -right-10 w-40 h-40 bg-brand-emerald/5 rounded-full blur-3xl group-hover:bg-brand-emerald/10 transition-all duration-500"></div>
+                    <h3 class="text-gray-400 text-sm font-semibold mb-2 uppercase tracking-wider">Achieved Total</h3>
+                    <div class="text-2xl sm:text-4xl font-extrabold text-white mb-3 tracking-tight" id="metric-achieved-fund">BDT 0</div>
+                    
+                    <div class="w-full bg-dark-700 rounded-full h-2.5 mt-5 mb-2 overflow-hidden shadow-inner">
+                        <div id="fund-progress-bar" class="bg-gradient-to-r from-emerald-600 to-brand-emerald h-full rounded-full transition-all duration-1000 relative" style="width: 0%">
+                            <div class="absolute inset-0 bg-white/20 w-full animate-[shimmer_2s_infinite]"></div>
+                        </div>
+                    </div>
+                    <div class="flex justify-between text-xs sm:text-sm font-medium">
+                        <span class="text-brand-emerald" id="fund-progress-text">0% Completed</span>
+                        <span class="text-gray-500">Target Based</span>
+                    </div>
+                </div>
+
+                <!-- Task Progress Card -->
+                <div class="glass-panel rounded-2xl p-5 sm:p-7 relative overflow-hidden group">
+                    <div class="absolute -top-10 -right-10 w-40 h-40 bg-brand-rose/5 rounded-full blur-3xl group-hover:bg-brand-rose/10 transition-all duration-500"></div>
+                    <h3 class="text-gray-400 text-sm font-semibold mb-2 uppercase tracking-wider">Task Completion</h3>
+                    <div class="text-2xl sm:text-4xl font-extrabold text-white mb-3 tracking-tight" id="metric-task-percent">0%</div>
+                    
+                    <div class="w-full bg-dark-700 rounded-full h-2.5 mt-5 mb-2 overflow-hidden shadow-inner">
+                        <div id="task-progress-bar" class="bg-gradient-to-r from-rose-600 to-brand-rose h-full rounded-full transition-all duration-1000 relative" style="width: 0%">
+                            <div class="absolute inset-0 bg-white/20 w-full animate-[shimmer_2s_infinite]"></div>
+                        </div>
+                    </div>
+                    <div class="flex justify-between text-xs sm:text-sm font-medium">
+                        <span class="text-gray-400" id="task-progress-text">0 / 0 Tasks Done</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chart Panels -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mt-6">
+                <div class="glass-panel rounded-2xl p-5 sm:p-7 flex flex-col">
+                    <h3 class="text-base sm:text-lg font-bold text-white mb-6 flex items-center gap-3">
+                        <div class="p-2 bg-dark-800 rounded-lg border border-dark-700">
+                            <i class="fa-solid fa-chart-pie text-brand-emerald"></i>
+                        </div> 
+                        Fund Breakdown
+                    </h3>
+                    <div class="relative h-64 sm:h-72 w-full flex items-center justify-center flex-1">
+                        <canvas id="fundChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-5 sm:p-7 flex flex-col">
+                    <h3 class="text-base sm:text-lg font-bold text-white mb-6 flex items-center gap-3">
+                        <div class="p-2 bg-dark-800 rounded-lg border border-dark-700">
+                            <i class="fa-solid fa-list-check text-brand-rose"></i>
+                        </div>
+                        Task Status
+                    </h3>
+                    <div class="relative h-64 sm:h-72 w-full flex items-center justify-center flex-1">
+                        <canvas id="taskChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Funds Tab -->
+        <div id="tab-funds" class="hidden space-y-4 sm:space-y-6 animate-fade-in">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Funds Directory</h2>
+                    <p class="text-sm text-gray-400 mt-1">Detailed breakdown of all financial records.</p>
+                </div>
+                <div class="relative w-full sm:w-72">
+                    <i class="fa-solid fa-search absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500"></i>
+                    <input type="text" id="search-funds" onkeyup="handleSearch('funds-table-body', this.value)" placeholder="Search any fund..." class="w-full bg-dark-800/50 backdrop-blur-sm border border-dark-700 text-white font-medium rounded-xl pl-11 pr-4 py-3 sm:py-2.5 focus:outline-none focus:border-brand-emerald focus:ring-1 focus:ring-brand-emerald transition-all shadow-inner">
+                </div>
+            </div>
+            
+            <div class="glass-panel rounded-2xl overflow-hidden border border-dark-700 shadow-2xl">
+                <div class="overflow-x-auto max-h-[75vh]">
+                    <table class="w-full text-left text-sm text-gray-300">
+                        <thead class="text-xs text-gray-400 uppercase tracking-wider bg-dark-800/80 backdrop-blur-md border-b border-dark-700" id="funds-table-head">
+                        </thead>
+                        <tbody id="funds-table-body" class="divide-y divide-dark-700/50">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tasks Tab -->
+        <div id="tab-tasks" class="hidden space-y-4 sm:space-y-6 animate-fade-in">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Task Tracker</h2>
+                    <p class="text-sm text-gray-400 mt-1">Monitor all required actions and their status.</p>
+                </div>
+                <div class="relative w-full sm:w-72">
+                    <i class="fa-solid fa-search absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500"></i>
+                    <input type="text" id="search-tasks" onkeyup="handleSearch('tasks-table-body', this.value)" placeholder="Search tasks..." class="w-full bg-dark-800/50 backdrop-blur-sm border border-dark-700 text-white font-medium rounded-xl pl-11 pr-4 py-3 sm:py-2.5 focus:outline-none focus:border-brand-rose focus:ring-1 focus:ring-brand-rose transition-all shadow-inner">
+                </div>
+            </div>
+            
+            <div class="glass-panel rounded-2xl overflow-hidden border border-dark-700 shadow-2xl">
+                <div class="overflow-x-auto max-h-[75vh]">
+                    <table class="w-full text-left text-sm text-gray-300">
+                        <thead class="text-xs text-gray-400 uppercase tracking-wider bg-dark-800/80 backdrop-blur-md border-b border-dark-700" id="tasks-table-head">
+                        </thead>
+                        <tbody id="tasks-table-body" class="divide-y divide-dark-700/50">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // --- Configuration ---
+        let TARGET_FUND = 5000000; 
+        
+        const FUNDS_SHEET_ID = '15430f9o-u7s0RaeHWBkgb4odaHUYfg6HSq4l-gU5H1Y';
+        const TASKS_SHEET_ID = '1EiVa41mJArtx5hsNMSPOnpSVFo7MKjHL0NNoaC0V5yU';
+
+        // State Variables
+        let fundsData = [];
+        let tasksData = [];
+        let fundChartInstance = null;
+        let taskChartInstance = null;
+        
+        function updateTargetFund(val) {
+            let parsed = parseFloat(val);
+            if (!isNaN(parsed) && parsed > 0) {
+                TARGET_FUND = parsed;
+                processData(); 
+            }
+        }
+
+        const formatBDT = (amount) => {
+            return new Intl.NumberFormat('en-IN', {
+                style: 'currency',
+                currency: 'BDT',
+                maximumFractionDigits: 0
+            }).format(amount);
+        };
+
+        function toggleHelpModal() {
+            const modal = document.getElementById('help-modal');
+            modal.classList.toggle('hidden');
+        }
+
+        // --- Chart Configurations ---
+        Chart.defaults.color = '#94a3b8';
+        Chart.defaults.font.family = '"Plus Jakarta Sans", sans-serif';
+
+        const centerTextPlugin = {
+            id: 'centerText',
+            beforeDraw: function(chart) {
+                if (chart.config.options.elements && chart.config.options.elements.center) {
+                    const ctx = chart.ctx;
+                    const centerConfig = chart.config.options.elements.center;
+                    const txt = centerConfig.text;
+                    if (!txt) return;
+
+                    ctx.save();
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    const centerX = (chart.chartArea.left + chart.chartArea.right) / 2;
+                    const centerY = (chart.chartArea.top + chart.chartArea.bottom) / 2;
+
+                    ctx.font = `800 ${centerConfig.maxFontSize || 28}px "Plus Jakarta Sans", sans-serif`;
+                    ctx.fillStyle = centerConfig.color || '#ffffff';
+
+                    if (Array.isArray(txt)) {
+                        let y = centerY - ((txt.length - 1) * 22) / 2;
+                        txt.forEach(line => {
+                            ctx.fillText(line, centerX, y);
+                            y += 22;
+                        });
+                    } else {
+                        ctx.fillText(txt, centerX, centerY);
+                    }
+                    ctx.restore();
+                }
+            }
+        };
+        Chart.register(centerTextPlugin);
+        Chart.register(ChartDataLabels);
+
+        function initCharts() {
+            const ctxFund = document.getElementById('fundChart').getContext('2d');
+            fundChartInstance = new Chart(ctxFund, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Achieved', 'Payable', 'Shortfall'],
+                    datasets: [{
+                        data: [0, 0, TARGET_FUND],
+                        backgroundColor: ['#10b981', '#f59e0b', '#27272a'],
+                        borderWidth: 0,
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { padding: 20, usePointStyle: true, font: { weight: '600' } } },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.label + ': ' + formatBDT(context.raw);
+                                }
+                            }
+                        },
+                        datalabels: {
+                            color: '#ffffff',
+                            formatter: (value, ctx) => {
+                                if (value === 0) return null;
+                                let label = ctx.chart.data.labels[ctx.dataIndex];
+                                return label + '\n' + formatBDT(value).replace('BDT', '').trim();
+                            },
+                            font: { family: 'Plus Jakarta Sans', weight: '700', size: 11 },
+                            textAlign: 'center',
+                            display: function(context) {
+                                let dataset = context.dataset;
+                                let value = dataset.data[context.dataIndex];
+                                let total = dataset.data.reduce((a, b) => a + b, 0);
+                                return (value / total) > 0.06;
+                            }
+                        }
+                    },
+                    cutout: '65%'
+                }
+            });
+
+            const ctxTask = document.getElementById('taskChart').getContext('2d');
+            taskChartInstance = new Chart(ctxTask, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Completed', 'Pending'],
+                    datasets: [{
+                        data: [0, 1],
+                        backgroundColor: ['#f43f5e', '#27272a'],
+                        borderWidth: 0,
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { padding: 20, usePointStyle: true, font: { weight: '600' } } },
+                        datalabels: {
+                            color: '#ffffff',
+                            formatter: (value, ctx) => {
+                                if (value === 0) return null;
+                                return value + ' Tasks';
+                            },
+                            font: { family: 'Plus Jakarta Sans', weight: '700', size: 12 },
+                            textAlign: 'center',
+                            display: function(context) {
+                                let dataset = context.dataset;
+                                let value = dataset.data[context.dataIndex];
+                                let total = dataset.data.reduce((a, b) => a + b, 0);
+                                return (value / total) > 0.05;
+                            }
+                        }
+                    },
+                    cutout: '65%'
+                }
+            });
+        }
+
+        /**
+         * JSONP Data Fetcher
+         * Uses script tag injection to completely bypass CORS policy on both PC file:// and GitHub Pages
+         */
+        function fetchSheetViaJSONP(sheetId) {
+            return new Promise((resolve, reject) => {
+                const callbackName = 'gviz_cb_' + Math.random().toString(36).substring(2, 9);
+                const script = document.createElement('script');
+                
+                const timeout = setTimeout(() => {
+                    cleanup();
+                    reject(new Error('Google Sheet request timed out. Make sure the sheet access is public.'));
+                }, 10000);
+
+                function cleanup() {
+                    clearTimeout(timeout);
+                    if (window[callbackName]) delete window[callbackName];
+                    if (script.parentNode) script.parentNode.removeChild(script);
+                }
+
+                window[callbackName] = function(response) {
+                    cleanup();
+                    if (response && response.status === 'ok' && response.table) {
+                        const rawCols = response.table.cols || [];
+                        const rawRows = response.table.rows || [];
+
+                        // Determine header names
+                        let headers = [];
+                        let startRowIndex = 0;
+
+                        // Check if cols have explicit labels
+                        const hasColLabels = rawCols.some(c => c.label && c.label.trim() !== '');
+
+                        if (hasColLabels) {
+                            headers = rawCols.map((col, idx) => (col.label && col.label.trim() !== '') ? col.label.trim() : `Col_${idx+1}`);
+                        } else if (rawRows.length > 0) {
+                            // First row is header row
+                            const firstRow = rawRows[0];
+                            headers = rawCols.map((_, idx) => {
+                                const cell = firstRow.c ? firstRow.c[idx] : null;
+                                return cell && cell.v !== null && cell.v !== undefined ? String(cell.v).trim() : `Col_${idx+1}`;
+                            });
+                            startRowIndex = 1; // Skip header row in data iteration
+                        }
+
+                        // Map row objects
+                        const formattedRows = [];
+                        for (let i = startRowIndex; i < rawRows.length; i++) {
+                            const row = rawRows[i];
+                            const rowData = {};
+                            let hasData = false;
+
+                            if (row && row.c) {
+                                headers.forEach((headerName, idx) => {
+                                    const cell = row.c[idx];
+                                    if (cell) {
+                                        const val = cell.f !== undefined ? cell.f : (cell.v !== null && cell.v !== undefined ? cell.v : '');
+                                        rowData[headerName] = val;
+                                        if (val !== '') hasData = true;
+                                    } else {
+                                        rowData[headerName] = '';
+                                    }
+                                });
+                            }
+                            if (hasData) formattedRows.push(rowData);
+                        }
+
+                        resolve(formattedRows);
+                    } else {
+                        reject(new Error('Invalid response structure from Google Sheet'));
+                    }
+                };
+
+                script.src = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=responseHandler:${callbackName}`;
+                script.onerror = function() {
+                    cleanup();
+                    reject(new Error('Failed to inject Google Sheet JSONP script tag'));
+                };
+
+                document.body.appendChild(script);
+            });
+        }
+
+        function showStatus(message, type = 'info') {
+            const statusEl = document.getElementById('status-message');
+            const statusText = document.getElementById('status-text');
+            const statusIcon = document.getElementById('status-icon');
+            const helpBtn = document.getElementById('toggle-help-btn');
+            
+            statusText.innerText = message;
+            statusEl.className = 'px-4 py-3 sm:px-5 sm:py-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm font-medium transition-all';
+            
+            if (type === 'info') {
+                statusEl.classList.add('bg-brand-blue/10', 'border', 'border-brand-blue/20', 'text-blue-400');
+                statusIcon.className = 'fa-solid fa-circle-info text-lg';
+                helpBtn.classList.add('hidden');
+            } else if (type === 'error') {
+                statusEl.classList.add('bg-brand-rose/10', 'border', 'border-brand-rose/20', 'text-rose-400');
+                statusIcon.className = 'fa-solid fa-triangle-exclamation text-lg';
+                helpBtn.classList.remove('hidden');
+            } else if (type === 'success') {
+                statusEl.classList.add('bg-brand-emerald/10', 'border', 'border-brand-emerald/20', 'text-brand-emerald');
+                statusIcon.className = 'fa-solid fa-circle-check text-lg';
+                helpBtn.classList.add('hidden');
+                setTimeout(() => {
+                    statusEl.classList.add('hidden');
+                }, 4000);
+            }
+            statusEl.classList.remove('hidden');
+        }
+
+        async function fetchData() {
+            const syncIcon = document.getElementById('sync-icon');
+            syncIcon.classList.add('spin-anim');
+            showStatus('Syncing live data from Google Sheets...', 'info');
+
+            try {
+                // Fetch both sheets concurrently via JSONP
+                const [fData, tData] = await Promise.all([
+                    fetchSheetViaJSONP(FUNDS_SHEET_ID),
+                    fetchSheetViaJSONP(TASKS_SHEET_ID)
+                ]);
+                
+                fundsData = fData;
+                tasksData = tData;
+                
+                processData();
+                renderTables();
+                
+                const now = new Date();
+                document.getElementById('last-sync-time').innerText = 'Synced at ' + now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                showStatus('Data synced successfully!', 'success');
+
+            } catch (error) {
+                console.error("Error fetching sheet data:", error);
+                showStatus('Failed to load data. Please ensure Google Sheet sharing is set to "Anyone with the link can view".', 'error');
+            } finally {
+                syncIcon.classList.remove('spin-anim');
+            }
+        }
+
+        function findColumn(row, regex) {
+            if (!row) return null;
+            const keys = Object.keys(row);
+            return keys.find(key => regex.test(key));
+        }
+
+        function parseAmount(val) {
+            if (!val) return 0;
+            const cleanStr = String(val).replace(/[^0-9.-]/g, '');
+            return parseFloat(cleanStr) || 0;
+        }
+
+        function processData() {
+            // --- Process Funds ---
+            let achievedFund = 0;
+            let payableFund = 0;
+
+            if (fundsData.length > 0) {
+                const sampleRow = fundsData[0];
+                const amountCol = findColumn(sampleRow, /amount|fund|tk|bdt|value|total|cost|price/i) || Object.keys(sampleRow)[1]; 
+                const statusCol = findColumn(sampleRow, /status|state|condition|progress/i) || Object.keys(sampleRow)[Object.keys(sampleRow).length - 1]; 
+
+                fundsData.forEach(row => {
+                    const status = String(row[statusCol] || '').toLowerCase().trim();
+                    const amount = parseAmount(row[amountCol]);
+
+                    if (status.includes('active') || status.includes('paid') || status === 'done' || status === 'received') {
+                        achievedFund += amount;
+                    } else if (status.includes('payable') || status.includes('pending') || status.includes('due') || status.includes('progress')) {
+                        payableFund += amount;
+                    }
+                });
+            }
+
+            // --- Process Tasks ---
+            let totalTasks = tasksData.length;
+            let completedTasks = 0;
+
+            if (tasksData.length > 0) {
+                const sampleRow = tasksData[0];
+                const statusCol = findColumn(sampleRow, /status|state|progress|done/i) || Object.keys(sampleRow)[Object.keys(sampleRow).length - 1];
+
+                tasksData.forEach(row => {
+                    const status = String(row[statusCol] || '').toLowerCase().trim();
+                    if (status.includes('done') || status.includes('completed') || status.includes('yes') || status.includes('100%') || status.includes('active')) {
+                        completedTasks++;
+                    }
+                });
+            }
+
+            // --- Update Dashboard DOM ---
+            const fundPercent = Math.min((achievedFund / TARGET_FUND) * 100, 100).toFixed(1);
+            document.getElementById('metric-achieved-fund').innerText = formatBDT(achievedFund);
+            document.getElementById('fund-progress-bar').style.width = `${fundPercent}%`;
+            document.getElementById('fund-progress-text').innerText = `${fundPercent}% Completed`;
+            
+            let shortfall = Math.max(TARGET_FUND - achievedFund - payableFund, 0);
+            if (fundChartInstance) {
+                fundChartInstance.data.datasets[0].data = [achievedFund, payableFund, shortfall];
+                if (fundChartInstance.options.elements) {
+                    fundChartInstance.options.elements.center = null;
+                }
+                fundChartInstance.update();
+            }
+
+            const taskPercent = totalTasks === 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
+            document.getElementById('metric-task-percent').innerText = `${taskPercent}%`;
+            document.getElementById('task-progress-bar').style.width = `${taskPercent}%`;
+            document.getElementById('task-progress-text').innerText = `${completedTasks} / ${totalTasks} Tasks Done`;
+
+            if (taskChartInstance) {
+                const pendingTasks = Math.max(totalTasks - completedTasks, 0);
+                taskChartInstance.data.datasets[0].data = [completedTasks, pendingTasks];
+                taskChartInstance.options.elements = {
+                    center: {
+                        text: `${taskPercent}%`,
+                        color: '#ffffff',
+                        maxFontSize: 32
+                    }
+                };
+                taskChartInstance.update();
+            }
+        }
+
+        function getBadgeClass(val) {
+            const str = String(val).toLowerCase();
+            if(str.includes('active') || str.includes('paid') || str.includes('done') || str.includes('complete')) {
+                return 'bg-brand-emerald/10 text-brand-emerald border border-brand-emerald/30 shadow-[0_0_10px_rgba(16,185,129,0.1)]';
+            }
+            if(str.includes('payable') || str.includes('pending') || str.includes('progress') || str.includes('due')) {
+                return 'bg-amber-500/10 text-amber-400 border border-amber-500/30 shadow-[0_0_10px_rgba(245,158,11,0.1)]';
+            }
+            if(str.includes('cancel') || str.includes('fail') || str.includes('error')) {
+                return 'bg-brand-rose/10 text-brand-rose border border-brand-rose/30 shadow-[0_0_10px_rgba(244,63,94,0.1)]';
+            }
+            return 'bg-dark-700 text-gray-300 border border-dark-600';
+        }
+
+        function renderTables() {
+            const fundsHead = document.getElementById('funds-table-head');
+            const fundsBody = document.getElementById('funds-table-body');
+            
+            if (fundsData.length > 0) {
+                const headers = Object.keys(fundsData[0]);
+                fundsHead.innerHTML = `<tr>${headers.map(h => `<th class="px-4 sm:px-6 py-4 font-bold text-gray-300 whitespace-nowrap">${h}</th>`).join('')}</tr>`;
+                
+                fundsBody.innerHTML = fundsData.map(row => {
+                    return `<tr class="group cursor-default">
+                        ${headers.map(h => {
+                            let cellData = row[h] || '';
+                            if (h.toLowerCase().includes('status') || h.toLowerCase().includes('state')) {
+                                return `<td class="px-4 sm:px-6 py-4 whitespace-nowrap"><span class="px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider ${getBadgeClass(cellData)}">${cellData}</span></td>`;
+                            }
+                            if (h.toLowerCase().includes('amount') || h.toLowerCase().includes('bdt')) {
+                                return `<td class="px-4 sm:px-6 py-4 whitespace-nowrap text-white font-semibold">${cellData}</td>`;
+                            }
+                            return `<td class="px-4 sm:px-6 py-4 whitespace-nowrap text-gray-400 group-hover:text-gray-200">${cellData}</td>`;
+                        }).join('')}
+                    </tr>`;
+                }).join('');
+            } else {
+                fundsBody.innerHTML = `<tr><td class="px-6 py-10 text-center text-gray-500 font-medium" colspan="100%">No fund data available or sheet is empty.</td></tr>`;
+            }
+
+            const tasksHead = document.getElementById('tasks-table-head');
+            const tasksBody = document.getElementById('tasks-table-body');
+            
+            if (tasksData.length > 0) {
+                const headers = Object.keys(tasksData[0]);
+                tasksHead.innerHTML = `<tr>${headers.map(h => `<th class="px-4 sm:px-6 py-4 font-bold text-gray-300 whitespace-nowrap">${h}</th>`).join('')}</tr>`;
+                
+                tasksBody.innerHTML = tasksData.map(row => {
+                    return `<tr class="group cursor-default">
+                        ${headers.map(h => {
+                            let cellData = row[h] || '';
+                            if (h.toLowerCase().includes('status') || h.toLowerCase().includes('state')) {
+                                return `<td class="px-4 sm:px-6 py-4 whitespace-nowrap"><span class="px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider ${getBadgeClass(cellData)}">${cellData}</span></td>`;
+                            }
+                            return `<td class="px-4 sm:px-6 py-4 text-gray-400 group-hover:text-gray-200 max-w-xs sm:max-w-md truncate" title="${cellData}">${cellData}</td>`;
+                        }).join('')}
+                    </tr>`;
+                }).join('');
+            } else {
+                tasksBody.innerHTML = `<tr><td class="px-6 py-10 text-center text-gray-500 font-medium" colspan="100%">No task data available or sheet is empty.</td></tr>`;
+            }
+        }
+
+        function handleSearch(tableBodyId, query) {
+            const tbody = document.getElementById(tableBodyId);
+            const rows = tbody.getElementsByTagName('tr');
+            const lowerQuery = query.toLowerCase();
+
+            for (let i = 0; i < rows.length; i++) {
+                const cells = rows[i].getElementsByTagName('td');
+                let rowText = '';
+                for (let j = 0; j < cells.length; j++) {
+                    rowText += cells[j].innerText || cells[j].textContent;
+                }
+                if (rowText.toLowerCase().indexOf(lowerQuery) > -1) {
+                    rows[i].style.display = "";
+                } else {
+                    rows[i].style.display = "none";
+                }
+            }
+        }
+
+        function switchTab(tabId) {
+            ['dashboard', 'funds', 'tasks'].forEach(id => {
+                document.getElementById(`tab-${id}`).style.display = 'none';
+                
+                const btn = document.getElementById(`btn-${id}`);
+                btn.classList.remove('active', 'text-brand-emerald');
+                btn.classList.add('text-gray-400');
+
+                const btnMob = document.getElementById(`btn-${id}-mob`);
+                btnMob.classList.remove('active', 'bg-dark-800', 'text-white', 'shadow-md', 'border', 'border-dark-700');
+                btnMob.classList.add('text-gray-400');
+            });
+
+            document.getElementById(`tab-${tabId}`).style.display = 'block';
+            
+            const activeBtn = document.getElementById(`btn-${tabId}`);
+            activeBtn.classList.add('active', 'text-brand-emerald');
+            activeBtn.classList.remove('text-gray-400');
+
+            const activeBtnMob = document.getElementById(`btn-${tabId}-mob`);
+            activeBtnMob.classList.add('active', 'bg-dark-800', 'text-white', 'shadow-md', 'border', 'border-dark-700');
+            activeBtnMob.classList.remove('text-gray-400');
+        }
+
+        window.onload = function() {
+            initCharts();
+            fetchData();
+            switchTab('dashboard');
+
+            // Setup background polling every 60 seconds
+            setInterval(() => {
+                fetchData();
+            }, 60000);
+        };
+    </script>
+</body>
+</html>
